@@ -1,0 +1,243 @@
+# 📁 _EDITOR_/_STATUS_EDITOR_.txt
+
+════════════════════════════════════════════════════════════════════════════════
+  MÓDULO: _EDITOR_
+  Documento: _STATUS_EDITOR_.txt
+  Gerado em: 2026-06-16 · Última atualização: junho 2026
+════════════════════════════════════════════════════════════════════════════════
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. IMPLEMENTADO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  [Editor principal]
+  ✅ CodeEditor (QPlainTextEdit) com todos os subcomponentes instanciados
+  ✅ Abertura e salvamento de arquivo com detecção de encoding (GerenciadorArquivo)
+  ✅ Restauração de estado por arquivo (EstadoEditor): cursor, scroll, bookmarks, BPs
+  ✅ Aplicação de tema via tema_global() em todos os componentes
+  ✅ API ir_para_linha(), conectar_outline(), conectar_barra_status()
+  ✅ Linting assíncrono via _ThreadLint (pyflakes/flake8) com debounce
+  ✅ _ThreadInstalador(QThread) — pip install em background sem bloquear a UI;
+     usa subprocess.Popen com leitura linha a linha; emite progresso(str) em
+     tempo real para a status bar da MainWindow; emite concluido(bool, str) ao terminar
+  ✅ _instalar_modulo() — mostra mensagem na status bar antes de iniciar; saída
+     do pip atualiza a status bar linha a linha; clearMessage() ao concluir;
+     resultado exibido via QMessageBox (sucesso ou falha); não bloqueia a UI
+
+  [Edição avançada]
+  ✅ Recuo/desrecuo de blocos selecionados (Tab / Shift+Tab)
+  ✅ Comentar/descomentar linhas (Ctrl+/)
+  ✅ Duplicar linha (Ctrl+D)
+  ✅ Mover linha acima/abaixo (Alt+↑ / Alt+↓)
+  ✅ Auto-fechamento de pares: (, [, {, ', "
+  ✅ Dobramento de blocos: ▼▶ clicáveis na calha, Ctrl+[ / Ctrl+]
+  ✅ Auto-indentação inteligente no Enter (com aumento pós ":" e redução pós return/pass)
+
+  [Autocomplete]
+  ✅ Popup de sugestões via Jedi em processo filho (WorkerSubprocess)
+  ✅ Isolamento de falhas do Jedi sem travar a UI
+  ✅ Navegação no popup com ↑↓, inserção com Tab/Enter, cancelamento com Esc
+
+  [Indexador]
+  ✅ Varredura de projeto com os.walk() e indexação AST em SQLite
+  ✅ Detecção de mudanças por MD5 — sem reindexação desnecessária
+  ✅ Banco SQLite em WAL mode com row_factory = sqlite3.Row
+  ✅ Tabelas: files, symbols, usages, imports — schema completo
+  ✅ Todas as queries centralizadas em Consultas: definição, referências,
+     prefixo, symbols por arquivo, imports, usages, resumo
+
+  [CodeLens]
+  ✅ Overlay "_CodeLensOverlay" desenhado sobre o viewport com QPainter
+  ✅ Contagem de usos ("N usos") por função/classe derivada do banco SQLite
+  ✅ Clique no CodeLens → abre FindReferences para o símbolo clicado
+
+  [Busca e substituição]
+  ✅ PainelBuscaSubstituicao flutuante (Ctrl+F / Ctrl+H)
+  ✅ Busca literal e regex com opção case-sensitive
+  ✅ Navegação entre resultados (F3 / Shift+F3 / ▲▼)
+  ✅ Destaque de todas as ocorrências com ExtraSelections
+  ✅ Substituição simples (atual) e substituição total (tudo)
+  ✅ Reposicionamento automático no canto superior direito sem cobrir outline
+
+  [Busca no projeto]
+  ✅ FindInFiles em thread separada (Ctrl+Shift+F)
+  ✅ Resultados clicáveis com navegação para arquivo:linha
+  ✅ Limite de 2000 resultados com aviso visual
+  ✅ Ignora: .venv, __pycache__, .git, .hein, node_modules
+
+  [Find References]
+  ✅ Shift+F12 / Ctrl+F12 → busca referências da palavra sob o cursor
+  ✅ Busca via banco SQLite (usages com tipo "call")
+  ✅ Filtro de resultados: só referências que contêm nome( ou nome (
+  ✅ Painel flutuante no canto inferior esquerdo do editor
+
+  [Ir para definição]
+  ✅ F12 → ir para definição com cascata de 4 estratégias + fallback regex
+  ✅ Ctrl+Click com destaque hover (sublinhado azul) ao segurar Ctrl
+  ✅ Import-following: from X import nome → abre X.py na definição de nome
+  ✅ Histórico de navegação com Alt+← (por arquivo + posição)
+  ✅ Detecção e feedback especial para built-ins Python
+
+  [Múltiplos cursores]
+  ✅ Alt+Click adiciona cursores extras com marcação visual azul
+  ✅ Edições simultâneas em todos os cursores (texto, backspace, delete, enter, tab)
+  ✅ Agrupamento em bloco desfazível (beginEditBlock/endEditBlock)
+  ✅ Esc cancela todos os cursores extras
+
+  [Realce de sintaxe]
+  ✅ Python: palavras-chave, built-ins, def/class, decoradores, números,
+     strings (simples, f-strings, multilinhas com estado de bloco), comentários,
+     self/cls, atributos, operadores, pontuação diferenciada por tipo
+  ✅ JSON: chaves, valores string, números, booleanos/null, pontuação
+  ✅ Cores lidas do dicionário de tema via aplicar_tema() — sem hardcode
+
+  [Validação de imports]
+  ✅ Detecção de módulos inexistentes (error) e nomes não exportados (warning)
+  ✅ Thread background — nunca bloqueia a UI
+  ✅ Verifica: stdlib, .venv/site-packages e arquivos .py do projeto
+  ✅ Fallback regex quando há SyntaxError no arquivo
+  ✅ Hash do conteúdo evita re-lançamento desnecessário
+  ✅ Emite erros_detectados → ReguaErros + calha
+  ✅ Disparada automaticamente ao abrir arquivo .py (QTimer.singleShot 900ms em load_file)
+  ✅ Sublinhados wave e indicadores da ReguaErros coexistem com o lint —
+     _aplicar_resultados_lint não sobrescreve ExtraSelections do ValidadorImports
+
+  [Outline]
+  ✅ Árvore de símbolos Python (ast.parse em thread background)
+  ✅ Fallback regex quando há SyntaxError (mantém outline visível)
+  ✅ Suporte a JSON, XML/HTML e YAML
+  ✅ Modo busca global no projeto (_WorkerBusca em QThread com moveToThread)
+  ✅ Modo Tarefas (busca por "LEMBRAR:" em arquivos .py)
+  ✅ Delegate com render colorido por token (class/def com argumentos)
+  ✅ Tema dinâmico via tema_global() com fallback em cascata
+
+  [Interface da calha]
+  ✅ AreaNumerosLinha com zonas: BP/BM, números, setas fold, barra git
+  ✅ Breakpoints: bolinha sólida no clique; ghost semi-transparente ao hover;
+     cor lida de editor.erro do tema (sem hardcode)
+  ✅ Setas de dobramento sempre visíveis (dim=normal, bright=hover/recolhida);
+     alinhamento vertical correto mesmo com StickyScroll ativo (offset h_sticky)
+  ✅ toggle_dobramento() preserva posição de scroll via QTimer.singleShot(0) —
+     clicar na seta ▼▶ não move o viewport
+  ✅ Bookmarks (◆ azul) com Ctrl+F2, F2 (próximo), Shift+F2 (anterior)
+  ✅ Indicadores git: added (verde), modified (amarelo), deleted (vermelho)
+  ✅ ReguaErros: mapa proporcional com git, busca, BPs, erros, cursor
+  ✅ MetricasEditor: largura dinâmica da calha por número de dígitos
+  ✅ StickyScroll: contexto de escopo no topo com até 3 níveis; clicável;
+     clique navega para o topo do viewport (2 linhas de contexto acima) —
+     atualiza automaticamente via cursorPositionChanged sem esconder/mostrar
+  ✅ ir_para_linha() posiciona linha perto do TOPO (não centraliza) —
+     comportamento consistente para Outline, StickyScroll e busca
+
+  [Barra de status]
+  ✅ Ln/Col em tempo real (cursorPositionChanged)
+  ✅ Detecção de encoding com BOM (UTF-8 BOM, UTF-16 LE/BE, UTF-32 LE/BE)
+  ✅ Tipo de arquivo por extensão (30+ tipos mapeados)
+  ✅ Tamanho via characterCount() O(1) — sem alocar texto inteiro
+  ✅ Seleção: N chars / N linhas
+  ✅ Modo de indentação: Tabs vs Espaços:4 (detectado por contagem de linhas)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. EM DESENVOLVIMENTO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  🔄 Outline — modo busca global: gerenciamento completo do ciclo de vida da
+     thread (cancelamento limpo ao digitar nova busca) — implementado mas
+     ainda em observação para estabilidade em projetos grandes.
+
+  🔄 ValidadorImports — limpeza dos métodos legados: _verificar_por_regex(),
+     _modulo_existe() e _nome_existe_no_modulo() ainda presentes na classe
+     principal (duplicados com os da _ThreadValidador) — aguardam remoção
+     segura após validação do novo fluxo.
+
+  🔄 IrParaDefinicao — cobertura de import-following para módulos com
+     múltiplos níveis de submódulos (ex: from a.b.c import X) — cobre os
+     casos mais comuns mas casos profundos ainda em refinamento.
+
+  🔄 CodeLens — threshold de exibição: "N usos" sempre exibido quando N>0,
+     sem filtrar por relevância (ex: getters triviais com muitos usos).
+     Critério de relevância planejado mas não implementado.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. PENDENTE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ⏳ Migrar strings de fonte hardcodadas em barra_status.py ('Consolas')
+     para constantes de _CONFIGURA_/__init__.py.
+
+  ⏳ Remover ou integrar minimap.py (Ui/) — arquivo legado do PainelOutline;
+     não deve ser instanciado; pode causar confusão durante manutenção.
+
+  ⏳ Realce de sintaxe para outras linguagens além de Python e JSON:
+     JavaScript, TypeScript, HTML, CSS, Markdown, YAML, TOML, Shell.
+     (A BarraStatusInteligente já identifica os tipos mas o highlighter
+     só cobre Python e JSON.)
+
+  ⏳ Outline para linguagens além de Python, JSON, XML/HTML e YAML:
+     JavaScript (usando regex ou tree-sitter), TypeScript, Markdown.
+
+  ⏳ Integrar _ThreadInstalador ao ValidadorImports: ao clicar no sublinhado
+     de um módulo inválido, acionar _instalar_modulo() diretamente (hoje
+     o clique abre o menu de contexto manualmente).
+
+  ⏳ Renomear/limpar delegate_outline.py para remover dependência de
+     constantes de cor hardcodadas de _CONFIGURA_ (COR_SINTAXE_*) —
+     migrar para tema_global() puro.
+
+  ⏳ Testes automatizados para o Indexador (indexação, hash, queries)
+     e para IrParaDefinicao (cada uma das 4 estratégias).
+
+  ⏳ Suporte a múltiplos arquivos de breakpoints/bookmarks (EstadoEditor
+     atualmente persiste em memória — sem serialização para disco).
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4. PROBLEMAS CONHECIDOS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ⚠️  minimap.py (Ui/) contém classes com os mesmos nomes ItemOutline e
+      PainelOutline do módulo Outline/ — risco de import errado caso
+      alguém importe de Ui/ em vez de Outline/.
+
+  ⚠️  ValidadorImports tem dois conjuntos de métodos de validação (legados
+      na classe principal + modernos na _ThreadValidador), com risco de
+      divergência de comportamento entre eles se um for atualizado sem o outro.
+
+  ⚠️  barra_status.py tem strings de fonte hardcodadas ('Consolas') no
+      StyleSheet, violando a regra R2 do módulo.
+
+  ⚠️  FindReferences — filtro de "chamadas reais" (nome( ou nome () pode
+      excluir referências legítimas de atribuição ou decoradores onde o
+      símbolo aparece sem parênteses imediatos.
+
+  ⚠️  _WorkerBusca em Outline/ e _WorkerBusca em Funcionalidades/find_in_files.py
+      têm o mesmo nome de classe interno — risco de confusão durante
+      depuração ou busca no código.
+
+  ⚠️  StickyScroll._atualizar() recalcula o contexto do zero a cada mudança
+      de scroll (percorre todos os blocos desde o início até a linha visível)
+      — pode ser lento em arquivos com milhares de linhas.
+
+  ⚠️  IrParaDefinicao._e_navegavel() é chamado no mouseMoveEvent com Ctrl
+      pressionado; faz consulta ao banco SQLite + AST a cada movimento do
+      mouse — pode gerar latência perceptível em projetos grandes.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5. PRÓXIMAS ETAPAS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  1. Migrar fontes hardcodadas de barra_status.py para _CONFIGURA_ [R2].
+  2. Remover minimap.py (Ui/) ou renomeá-lo claramente como legado.
+  3. Limpar métodos legados de ValidadorImports (manter apenas os da
+     _ThreadValidador).
+  4. Adicionar realce de sintaxe para JavaScript e TypeScript (regex-based).
+  5. Implementar serialização do EstadoEditor para disco (JSON por projeto),
+     para que BPs e bookmarks sobrevivam ao fechar/reabrir a IDE.
+  6. Cache de resultado em IrParaDefinicao._e_navegavel() (TTL curto) para
+     eliminar latência no hover com Ctrl.
+  7. Integrar _ThreadInstalador ao ValidadorImports (clique no sublinhado
+     → _instalar_modulo() diretamente, sem passar pelo menu de contexto).
+  8. Testes unitários do Indexador e das estratégias de IrParaDefinicao.

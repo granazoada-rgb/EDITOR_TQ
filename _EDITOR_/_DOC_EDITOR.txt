@@ -1,0 +1,422 @@
+# 📁 _EDITOR_/_DOC_EDITOR_.txt
+
+════════════════════════════════════════════════════════════════════════════════
+  MÓDULO: _EDITOR_
+  Documento: _DOC__EDITOR_.txt
+  Gerado em: 2026-06-16
+════════════════════════════════════════════════════════════════════════════════
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. OBJETIVO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+O módulo _EDITOR_ é o núcleo de edição de código da IDE hein. Provê o widget
+principal CodeEditor (QPlainTextEdit), responsável por toda a experiência de
+escrita: realce de sintaxe, autocomplete inteligente via Jedi, navegação para
+definições e referências, CodeLens embutido na calha, dobramento de blocos,
+múltiplos cursores, busca/substituição, validação de imports em tempo real,
+outline estrutural do arquivo e do projeto, régua de erros lateral, sticky
+scroll e barra de status. É o componente de maior complexidade da IDE e
+integra diretamente com _CONFIGURA_, _LOG_, _NUCLEO_ e _PAINEL_ESQUERDO_.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. RESPONSABILIDADES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+2.1 Editor principal (Editor.py)
+  - Instancia e orquestra todos os subcomponentes do módulo.
+  - Gerencia eventos de teclado, mouse e scroll.
+  - Expõe API pública: abrir_arquivo(), salvar(), ir_para_linha(),
+    aplicar_tema(), conectar_outline(), etc.
+  - Hospeda o overlay de CodeLens (_CodeLensOverlay) sobre o viewport.
+  - Executa linting assíncrono via _ThreadLint (pyflakes/flake8).
+  - Coordena o estado persistente por arquivo via EstadoEditor.
+  - Instala módulos ausentes via _ThreadInstalador(QThread): usa
+    subprocess.Popen com leitura linha a linha — saída do pip emitida
+    via progresso(str) para a status bar da MainWindow em tempo real;
+    resultado final via concluido(bool, str); nunca bloqueia a UI.
+
+2.2 Edição avançada (Core/)
+  - _EditorAcoesMixin: recuo/desrecuo de blocos, comentar/descomentar,
+    duplicar linha, mover linhas, auto-fechamento de pares ([, (, {, ', ").
+  - _EditorDobramentoMixin: dobramento/abertura de blocos de código com
+    controle de blocos recolhidos (_blocos_recolhidos) e substituição visual.
+  - EstadoEditor: salva e restaura posição de scroll, cursor, bookmarks e
+    breakpoints por arquivo (hash MD5 do caminho como chave).
+  - GerenciadorArquivo: leitura/escrita de arquivo com detecção de encoding,
+    controle de modificação e sinalização de erro via _LOG_.
+
+2.3 Autocomplete (Autocomplete/)
+  - GerenciadorAutocomplete: gerencia o popup de sugestões (QListWidget),
+    decide quando exibir/ocultar, conecta sinais do editor.
+  - WorkerSubprocess: roda `jedi` em processo filho separado para isolar
+    falhas e não bloquear a UI; comunica via subprocess + JSON.
+
+2.4 Indexador de projeto (Indexador/)
+  - Indexador: varre todos os arquivos .py do projeto com AST, armazena
+    símbolos (classes, funções, variáveis), usos (usages) e imports em SQLite.
+    Usa MD5 para detectar mudanças e evitar reindexação desnecessária.
+    Banco em WAL mode para leituras concorrentes seguras.
+  - Banco: gerencia conexão SQLite (WAL + row_factory), cria schema inicial
+    (tabelas files, symbols, usages, imports) e expõe conexão.
+  - Consultas: centraliza todas as queries SQL — buscar_definicao(),
+    buscar_simbolos_por_prefixo(), buscar_referencias(), contar_referencias(),
+    usages_por_arquivo(), buscar_imports_do_arquivo(), arquivos_que_importam(),
+    resumo().
+
+2.5 Funcionalidades (Funcionalidades/)
+  - AutoIndentacao: calcula indentação correta ao pressionar Enter, com
+    aumento automático após ":" e redução após return/pass/break/etc.
+  - PainelBuscaSubstituicao: painel flutuante (Ctrl+F / Ctrl+H) com busca
+    literal/regex, navegação entre resultados, substituição simples e global.
+    Destaca ocorrências com ExtraSelections.
+  - BarraStatusInteligente (QStatusBar): exibe Ln/Col, encoding (detecta
+    BOM), tipo de arquivo por extensão, tamanho em B/KB/MB e modo de
+    indentação. Conecta sinais do editor ativo.
+  - FindInFiles: busca texto em todos os arquivos do projeto em thread
+    separada (_WorkerBusca/QThread); painel flutuante com resultados
+    clicáveis; atalho Ctrl+Shift+F; navega para arquivo:linha via tabs.
+  - FindReferences: busca referências de um símbolo no indexador SQLite;
+    ativado por Shift+F12, Ctrl+F12 ou clique no CodeLens "N usos";
+    painel flutuante no canto inferior esquerdo do editor.
+  - IrParaDefinicao: navega para a definição de um símbolo com prioridade
+    em cascata: 1) banco SQLite, 2) <nome>.py do projeto, 3) import-following
+    (from X import nome), 4) def/class local (AST), 5) fallback regex.
+    Ctrl+Click com destaque hover visual (sublinhado azul). Histórico de
+    navegação com Alt+←.
+  - GerenciadorMultiplosCursores: múltiplos cursores reais via Alt+Click;
+    todas as edições (texto, backspace, delete, enter, tab) aplicadas em
+    bloco desfazível; Esc cancela.
+  - RealceSintaxePython (QSyntaxHighlighter): realce completo para Python —
+    palavras-chave, built-ins, def/class, decoradores, números, strings
+    simples, f-strings, docstrings multilinhas (estado de bloco), comentários,
+    self/cls, atributos, operadores, pontuação, parênteses/colchetes/chaves.
+    Lê cores do dicionário de tema via aplicar_tema().
+  - RealceSintaxeJSON: realce para JSON com chaves em laranja, valores
+    string em verde, números, booleanos/null e pontuação.
+  - ValidadorImports: detecta imports inválidos (sublinha wave) em thread
+    background (_ThreadValidador); verifica stdlib, .venv/site-packages e
+    arquivos do projeto; emite erros_detectados {linha: "error"|"warning"}
+    para ReguaErros e calha; debounce de 800ms; fallback regex quando há
+    SyntaxError.
+
+2.6 Outline (Outline/)
+  - PainelOutline: painel lateral direito com árvore de símbolos do arquivo
+    (AST thread em background via _ThreadOutlinePy) ou busca global no
+    projeto. Suporta Python, JSON, XML/HTML e YAML. Modos: Outline e
+    Tarefas (busca por "LEMBRAR:"). Aplica tema dinâmico via tema_global().
+  - ItemOutline (QTreeWidgetItem): item da árvore com caminho_arquivo, linha
+    e tipo.
+  - _DelegateOutline (QStyledItemDelegate): renderiza itens com sintaxe
+    colorida — "class Nome" e "def nome(...)" pintados token a token.
+  - _WorkerBusca (QObject): worker movido para QThread que percorre o
+    projeto buscando texto em arquivos; suporta modos OUTLINE e TAREFAS;
+    pode ser interrompido via parar().
+
+2.7 Interface da calha (Ui/)
+  - AreaNumerosLinha: calha completa com zonas: [BP/BM 10px][pad 8px]
+    [número][seta fold 14px][git bar 5px][pad 3px]. Exibe breakpoints
+    (bolinha sólida no clique, ghost ao hover, cor via editor.erro do tema),
+    bookmarks (◆ azul), números de linha (linha ativa em azul/negrito),
+    setas de dobramento ▼▶ sempre visíveis (dim=normal, bright=hover/recolhida;
+    Y offset corrigido quando StickyScroll ativo), indicadores git
+    (added/modified/deleted). Clique na zona esquerda → toggle breakpoint;
+    clique na seta → toggle fold.
+  - ReguaErros: barra lateral direita (16px) com mapa proporcional do
+    arquivo inteiro; zonas: git (0-4px), busca (contorno laranja), breakpoints
+    (círculo vermelho), erros/warnings (retângulo cheio), cursor (linha branca
+    semitransparente). Clique navega para linha proporcional.
+  - MetricasEditor: calcula largura dinâmica da calha em função do número de
+    dígitos + constantes de _CONFIGURA_; aplica via setViewportMargins.
+  - StickyScroll: widget sobreposto no topo do viewport que mostra o contexto
+    de escopo atual (def/class aninhados) enquanto o usuário rola. Máximo 3
+    níveis. Clique em qualquer label → ir_para_linha() que posiciona a linha
+    perto do topo do viewport (2 linhas de contexto acima). StickyScroll se
+    atualiza automaticamente via cursorPositionChanged — sem necessidade de
+    esconder/mostrar manualmente antes de navegar.
+
+2.8 Utilidades (Utilidades/)
+  - texto_utils.py: funções puras obter_indentacao() e
+    precisa_aumentar_indentacao(); compartilhadas com _PAINEL_ESQUERDO_.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. ARQUIVOS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+_EDITOR_/
+│
+├── Editor.py                          # Classe principal CodeEditor + overlay CodeLens + ThreadLint
+│
+├── Core/
+│   ├── editor_acoes.py                # Mixin: recuo, comentar, duplicar, mover, auto-pares
+│   ├── editor_dobramento.py           # Mixin: dobramento de blocos (fold/unfold)
+│   ├── estado_editor.py               # Salva/restaura estado por arquivo (cursor, scroll, BPs)
+│   └── gerenciador_arquivo.py         # Leitura/escrita com detecção de encoding
+│
+├── Autocomplete/
+│   ├── autocomplete.py                # GerenciadorAutocomplete: popup + lógica de ativação
+│   └── autocomplete_worker.py         # WorkerSubprocess: Jedi em processo filho
+│
+├── Indexador/
+│   ├── indexador.py                   # Indexador: varre projeto, indexa AST → SQLite
+│   ├── banco.py                       # Banco: conexão SQLite WAL, schema, row_factory
+│   └── consultas.py                   # Consultas: todas as queries SQL (símbolos, refs, imports)
+│
+├── Funcionalidades/
+│   ├── auto_indentacao.py             # AutoIndentacao: Enter inteligente
+│   ├── busca_substituicao.py          # PainelBuscaSubstituicao: Ctrl+F / Ctrl+H
+│   ├── barra_status.py                # BarraStatusInteligente: Ln/Col/enc/tipo/tamanho
+│   ├── find_in_files.py               # FindInFiles: busca no projeto (Ctrl+Shift+F)
+│   ├── find_references.py             # FindReferences: referências de símbolo (Shift+F12)
+│   ├── ir_para_definicao.py           # IrParaDefinicao: F12 / Ctrl+Click
+│   ├── multiplos_cursores.py          # GerenciadorMultiplosCursores: Alt+Click
+│   ├── realce_sintaxe.py              # RealceSintaxePython: highlighter completo
+│   ├── realce_sintaxe_json.py         # RealceSintaxeJSON: highlighter JSON
+│   └── validador_imports.py           # ValidadorImports + _ThreadValidador
+│
+├── Outline/
+│   ├── __init__.py                    # Exporta: PainelOutline, ItemOutline, _DelegateOutline
+│   ├── painel_outline.py              # PainelOutline + _ThreadOutlinePy: árvore de símbolos
+│   ├── item_outline.py                # ItemOutline (QTreeWidgetItem) com caminho/linha/tipo
+│   ├── delegate_outline.py            # _DelegateOutline: render colorido por token
+│   └── worker_busca.py                # _WorkerBusca: busca global no projeto em thread
+│
+├── Ui/
+│   ├── numeros_linha.py               # AreaNumerosLinha + ReguaErros
+│   ├── metricas_editor.py             # MetricasEditor: calcula largura dinâmica da calha
+│   ├── sticky_scroll.py               # StickyScroll: contexto de escopo no topo
+│   └── minimap.py                     # (arquivo legado — versão anterior do PainelOutline)
+│
+└── Utilidades/
+    └── texto_utils.py                 # obter_indentacao(), precisa_aumentar_indentacao()
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4. FLUXO INTERNO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+4.1 Abertura de arquivo
+  ──────────────────────────────────────────────────────────────────────────
+  App_ → CodeEditor.abrir_arquivo(caminho)
+    → GerenciadorArquivo.ler(caminho)   # detecta encoding, carrega texto
+    → setPlainText()
+    → RealceSintaxePython/JSON.aplicar_tema()
+    → EstadoEditor.restaurar(caminho)   # cursor, scroll, BPs, bookmarks
+    → PainelOutline.conectar_editor()   # agenda atualização da árvore
+    → BarraStatusInteligente.conectar_editor()
+    → ValidadorImports.verificar_agora()
+    → Indexador.indexar_arquivo(caminho)  # se hash mudou
+    → AreaNumerosLinha.atualizar_usages(usages_por_arquivo)
+  ──────────────────────────────────────────────────────────────────────────
+
+4.2 Digitação (textChanged)
+  ──────────────────────────────────────────────────────────────────────────
+  keyPressEvent
+    → GerenciadorMultiplosCursores.ao_tecla()  # cursores extras
+    → AutoIndentacao.processar_enter()          # Enter inteligente
+    → _EditorAcoesMixin (auto-pares, tab, etc.)
+    → RealceSintaxe.highlightBlock()            # automático (QSyntaxHighlighter)
+    → GerenciadorAutocomplete._verificar_ativar()  # debounce → WorkerSubprocess
+    → ValidadorImports._agendar()               # debounce 800ms
+    → PainelOutline._agendar_atualizacao()      # debounce OUTLINE_TIMER_MS
+    → _ThreadLint (debounce) → erros de lint → ReguaErros + calha
+  ──────────────────────────────────────────────────────────────────────────
+
+4.3 CodeLens (usages na calha)
+  ──────────────────────────────────────────────────────────────────────────
+  textChanged (debounce)
+    → Indexador.indexar_arquivo()
+    → Consultas.usages_por_arquivo()   → {linha: total}
+    → AreaNumerosLinha.atualizar_usages()
+    → _CodeLensOverlay.update()         # desenha "N usos" sobre o viewport
+  Clique em "N usos":
+    → FindReferences.buscar_com_arquivo(nome, arquivo, linha)
+    → _PainelReferencias.mostrar()
+  ──────────────────────────────────────────────────────────────────────────
+
+4.4 Autocomplete
+  ──────────────────────────────────────────────────────────────────────────
+  GerenciadorAutocomplete._solicitar()
+    → WorkerSubprocess.solicitar(codigo, linha, col)
+      [processo filho: jedi.Script.complete() → JSON]
+    → GerenciadorAutocomplete._ao_receber()
+    → popup.show() com sugestões
+  Tab / Enter → inserir sugestão → popup.hide()
+  Esc → popup.hide()
+  ──────────────────────────────────────────────────────────────────────────
+
+4.5 Ir para definição (F12 / Ctrl+Click)
+  ──────────────────────────────────────────────────────────────────────────
+  IrParaDefinicao.ir_para_definicao()
+    1. Consultas.buscar_definicao(palavra)    → banco SQLite
+    2. _resolver_modulo(palavra)              → <nome>.py no projeto
+    3. _resolver_importado_de(palavra, arq)  → from X import → X.py
+    4. _encontrar_def_local(palavra)          → AST/regex local
+    5. fallback: mensagem na status bar
+  Resultado → _abrir_em_outro_arquivo() ou ir_para_linha()
+              → _historico.append() para Alt+←
+  ──────────────────────────────────────────────────────────────────────────
+
+4.6 Indexação do projeto
+  ──────────────────────────────────────────────────────────────────────────
+  Indexador.indexar_projeto(raiz)
+    → os.walk() ignorando .venv, __pycache__, .git, etc.
+    → para cada .py: MD5 hash → compara com files.hash no SQLite
+    → se mudou: ast.parse() → extrai symbols + usages + imports
+    → Banco.conn.execute() em transação (replace into files/symbols/usages/imports)
+  Banco em WAL mode → leituras concorrentes seguras durante indexação
+  ──────────────────────────────────────────────────────────────────────────
+
+4.7 Outline
+  ──────────────────────────────────────────────────────────────────────────
+  PainelOutline._atualizar()
+    .py  → _ThreadOutlinePy (ast.parse em background) → concluido(nos, erro)
+           → _popular_arvore_python() com ItemOutline coloridos
+    .json → _analisar_json() → _popular_arvore_dict()
+    .xml/.html → _analisar_xml()
+    .yaml → _analisar_yaml()
+  Busca global → _WorkerBusca em QThread separada (movido via moveToThread)
+               → resultado(list) → _ao_receber_resultado()
+               → concluido() → thread.quit() + wait()
+  ──────────────────────────────────────────────────────────────────────────
+
+4.8 Validação de imports
+  ──────────────────────────────────────────────────────────────────────────
+  ValidadorImports._agendar() [textChanged, apenas .py]
+    → QTimer 800ms → _lancar_validacao()
+    → hash(codigo) — pula se igual ao anterior
+    → _ThreadValidador(codigo, projeto, venv).start()
+      [em background: ast.parse → for cada import → _modulo_existe()]
+    → concluido({linha: "error"|"warning"})
+    → _aplicar_resultados_validador() [UI thread]
+    → setExtraSelections() (sublinhado wave)
+    → erros_detectados.emit() → ReguaErros.set_erros()
+  ──────────────────────────────────────────────────────────────────────────
+
+
+4.9 Instalação de módulo (pip install)
+  ──────────────────────────────────────────────────────────────────────────
+  _instalar_modulo(nome_modulo)
+    → mostra mensagem na status bar: "Instalando <modulo>..."
+    → inicia _ThreadInstalador(nome_modulo, python_venv).start()
+         → subprocess.Popen([python, "-m", "pip", "install", nome],
+                            stdout=PIPE, stderr=STDOUT, text=True)
+         → for linha in proc.stdout: progresso.emit(linha.rstrip())
+         → proc.wait() → concluido.emit(ok, stdout_acumulado)
+    → lambda conectada a progresso → statusBar().showMessage(linha)
+    → _ao_instalacao_concluida(ok, saida):
+         → statusBar().clearMessage()
+         → QMessageBox.information() ou .warning()
+  ──────────────────────────────────────────────────────────────────────────
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5. INTEGRAÇÕES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  _CONFIGURA_
+    - Constantes de layout da calha: LARGURA_GUITER, LARGURA_PAD_ESQ,
+      LARGURA_SETA, LARGURA_GIT, LARGURA_PAD_DIR, LARGURA_ERRO
+    - Constantes do outline: OUTLINE_LARGURA_MIN/MAX, OUTLINE_TIMER_MS,
+      FONTE_OUTLINE, TAMANHO_FONTE_OUTLINE, OUTLINE_CABECALHO_ALTURA, etc.
+    - Cores padrão: COR_OUTLINE_*, COR_SINTAXE_*, CINZA_ESCURO
+    - gerenciador_tema.tema_global() → dicionário de tema para realce e UI
+    - gerenciador_configurar.config_global() → fonte/tamanho do outline
+
+  _LOG_
+    - log.info / log.aviso / log.erro / log.ok em todos os subcomponentes.
+    - Nunca print() — toda saída de diagnóstico via _LOG_.
+
+  _TRADUTION_
+    - tradutor_erros.traduzir(msg) — traduz mensagens de SyntaxError do
+      Python para português (usado no label de status do outline).
+
+  App_ / _NUCLEO_
+    - CodeEditor.window() → acessa janela principal para obter:
+      janela.tabs (GerenciadorAbas), janela._indexador, janela.statusBar(),
+      janela.current_project_path.
+    - FindInFiles instanciado no App_ (não no CodeEditor).
+    - BarraStatusInteligente substituída no statusBar() do QMainWindow.
+
+  _PAINEL_ESQUERDO_ (Git)
+    - AreaNumerosLinha.set_git_changes({linha: "added"|"modified"|"deleted"})
+    - ReguaErros.set_git_changes() — recebe dados do painel Git.
+
+  Jedi (processo filho)
+    - WorkerSubprocess inicia python -c "import jedi ..." no processo filho,
+      comunicando via stdin/stdout JSON. Usa o venv do projeto do usuário
+      (não o venv da IDE).
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6. REGRAS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  R1. Nunca usar print() — sempre _LOG_.log.
+  R2. Nunca hardcodar strings de fonte — todas em _CONFIGURA_/__init__.py.
+  R3. Nenhuma lógica pesada na UI thread: indexação, busca global,
+      validação de imports e parsing AST do outline rodam em QThread.
+  R4. Mudança cirúrgica: não renomear classes/funções públicas existentes
+      sem atualizar todos os pontos de uso.
+  R5. O Indexador usa MD5 para evitar reindexação — não alterar a lógica
+      de hash sem garantir que os hashes antigos sejam invalidados.
+  R6. Banco SQLite em WAL mode — nunca trocar para journal_mode=DELETE;
+      row_factory = sqlite3.Row obrigatório.
+  R7. WorkerSubprocess usa o python/.venv do projeto do usuário — nunca
+      apontar para o python da IDE.
+  R8. ValidadorImports não flagra imports relativos (from . import X) —
+      regra intencional para evitar falsos positivos em pacotes do projeto.
+  R9. Caminhos de arquivo no banco SQLite são normalizados para forward
+      slash (replace("\\", "/")) para compatibilidade cross-platform nas
+      queries SQL com char(92).
+  R10. FindReferences filtra resultados do banco por padrão nome( ou nome (
+       — só referências que são chamadas reais.
+  R11. PainelOutline (Outline/) é o componente ativo; minimap.py (Ui/) é
+       uma versão legada que não deve ser instanciada.
+  R12. _EDITOR_ nunca importa de _TERMINAIS_ ou _PAINEL_DIREITO_ diretamente.
+  R13. Instalação de módulos pip SEMPRE em _ThreadInstalador(QThread) com
+       subprocess.Popen — nunca subprocess.run() ou chamada direta na UI thread.
+  R14. toggle_dobramento() preserva a posição de scroll com QTimer.singleShot(0)
+       — setTextCursor() é obrigatório para recolher/expandir, mas dispararia
+       ensureCursorVisible() sem essa restauração.
+  R15. ir_para_linha() posiciona a linha perto do TOPO do viewport (2 linhas de
+       contexto acima) — nunca centerCursor() que centraliza arbitrariamente.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+7. OBSERVAÇÕES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  - minimap.py contém uma versão anterior e mais simples do PainelOutline
+    (com modo "≡ Projeto" e filtro inline). O arquivo está em Ui/ mas é
+    legado; o componente ativo está em Outline/painel_outline.py.
+
+  - barra_status.py (Funcionalidades/) contém strings de fonte hardcodadas
+    ('Consolas') no StyleSheet — pendente de migração para _CONFIGURA_.
+
+  - ValidadorImports possui dois caminhos de validação: via _ThreadValidador
+    (caminho principal, sem Qt) e métodos legados (_verificar_por_regex,
+    _modulo_existe, _nome_existe_no_modulo) ainda presentes na classe
+    ValidadorImports. Esses métodos legados podem ser removidos em limpeza
+    futura sem impacto funcional.
+
+  - A busca em Outline (_WorkerBusca) é distinta da busca em Funcionalidades
+    (FindInFiles._WorkerBusca) — duas classes com o mesmo nome interno mas
+    em módulos diferentes e propósitos distintos.
+
+  - IrParaDefinicao verifica se a palavra é built-in Python antes de
+    reportar "não encontrado", dando feedback contextual ao usuário.
+
+  - StickyScroll exibe no máximo 3 níveis de contexto para não encobrir
+    demais o código; clique em qualquer label navega para a linha do escopo,
+    posicionando-a perto do TOPO do viewport (não centraliza).
+
+  - CodeLens ("N usos") é desenhado pelo _CodeLensOverlay diretamente sobre
+    o viewport usando QPainter, não via widgets filhos, para evitar
+    interferência com o scroll e o layout do editor.
+
+  - O dobramento de blocos (_EditorDobramentoMixin) oculta linhas via
+    setVisible(False) nos blocos do QTextDocument, o que é compatível com
+    a numeração da AreaNumerosLinha (que itera apenas blocos visíveis).

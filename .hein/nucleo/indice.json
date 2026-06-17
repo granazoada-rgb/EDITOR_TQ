@@ -1,0 +1,18 @@
+{
+  "main.py": {
+    "chamadas": [
+      "main",
+      "print"
+    ],
+    "classes": [],
+    "funcoes": [
+      {
+        "descricao": "Sem descrição",
+        "linhas": 2,
+        "nome": "main"
+      }
+    ],
+    "imports": [],
+    "linhas": 9
+  }
+}
